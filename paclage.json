@@ -1,0 +1,12 @@
+{
+  "name": "webhub-mbbank",
+  "version": "1.0.0",
+  "description": "Webhub thanh toán MB Bank tự động chuyển trang qua Webhook",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0"
+  }
+}

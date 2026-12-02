@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thanh toán MB Bank - NGUYEN CHUONG DUC</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #f1f5f9;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+    }
+    .tag {
+      display: inline-block;
+      background: #dbeafe;
+      color: #1d4ed8;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 21px;
+    }
+    .desc {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: #475569;
+      line-height: 1.45;
+    }
+    .qr-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 14px;
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .qr-box img {
+      width: 210px;
+      height: 210px;
+      object-fit: contain;
+      background: #fff;
+      border-radius: 10px;
+    }
+    .info {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 8px 14px;
+      font-size: 13.5px;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px dashed #e2e8f0;
+    }
+    .row:last-child {
+      border-bottom: none;
+    }
+    .label {
+      color: #64748b;
+    }
+    .value {
+      font-weight: 700;
+      text-align: right;
+      word-break: break-all;
+    }
+    .status {
+      margin-top: 14px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 14px;
+      color: #b45309;
+    }
+    .status.done {
+      color: #15803d;
+    }
+    .note {
+      margin-top: 6px;
+      text-align: center;
+      font-size: 12px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="tag">MB BANK • VIETQR</div>
+    <h1>Quét mã thanh toán</h1>
+    <p class="desc">Chuyển khoản đúng số tài khoản và nội dung bên dưới. Khi thanh toán được xác nhận, trang sẽ tự nhảy tiếp.</p>
+
+    <div class="qr-box">
+      <img id="qrImage" src="" alt="Mã QR MB Bank 0336406840" />
+    </div>
+
+    <div class="info">
+      <div class="row">
+        <span class="label">Ngân hàng</span>
+        <span class="value" id="bankName">MB Bank</span>
+      </div>
+      <div class="row">
+        <span class="label">Chủ tài khoản</span>
+        <span class="value" id="accountName">NGUYEN CHUONG DUC</span>
+      </div>
+      <div class="row">
+        <span class="label">Số tài khoản</span>
+        <span class="value" id="accountNumber">0336406840</span>
+      </div>
+      <div class="row">
+        <span class="label">Số tiền</span>
+        <span class="value" id="amountText">---</span>
+      </div>
+      <div class="row">
+        <span class="label">Nội dung CK</span>
+        <span class="value" id="orderCodeText">---</span>
+      </div>
+    </div>
+
+    <div class="status" id="statusText">Đang chờ xác nhận thanh toán...</div>
+    <div class="note">Tự động kiểm tra mỗi 2 giây</div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    let orderCode = (params.get("order") || "").trim().toUpperCase();
+    const amountParam = params.get("amount");
+
+    if (!orderCode) {
+      orderCode = "DH" + Math.floor(100000 + Math.random() * 900000);
+      const url = new URL(window.location.href);
+      url.searchParams.set("order", orderCode);
+      window.history.replaceState({}, "", url.toString());
+    }
+
+    const qrImage = document.getElementById("qrImage");
+    const bankName = document.getElementById("bankName");
+    const accountName = document.getElementById("accountName");
+    const accountNumber = document.getElementById("accountNumber");
+    const amountText = document.getElementById("amountText");
+    const orderCodeText = document.getElementById("orderCodeText");
+    const statusText = document.getElementById("statusText");
+
+    let timer = null;
+    let moved = false;
+
+    function formatMoney(num) {
+      return Number(num || 0).toLocaleString("vi-VN") + " đ";
+    }
+
+    async function createOrder() {
+      const body = { orderCode };
+      if (amountParam && Number(amountParam) > 0) {
+        body.amount = Number(amountParam);
+      }
+
+      const res = await fetch("/api/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+
+      const data = await res.json();
+      amountText.textContent = formatMoney(data.amount);
+      orderCodeText.textContent = data.orderCode;
+
+      if (data.payment) {
+        bankName.textContent = data.payment.bankName;
+        accountName.textContent = data.payment.accountName;
+        accountNumber.textContent = data.payment.accountNumber;
+        orderCodeText.textContent = data.payment.transferContent;
+        qrImage.src = data.payment.qrUrl;
+      }
+    }
+
+    async function checkPaid() {
+      if (moved) return;
+
+      try {
+        const res = await fetch(`/api/check-payment?order=${encodeURIComponent(orderCode)}`, {
+          cache: "no-store"
+        });
+        if (!res.ok) return;
+
+        const data = await res.json();
+        if (data.paid === true) {
+          moved = true;
+          clearInterval(timer);
+          statusText.textContent = "Thanh toán thành công! Đang chuyển trang...";
+          statusText.classList.add("done");
+
+          setTimeout(() => {
+            window.location.href = `/thanh-cong.html?order=${encodeURIComponent(orderCode)}`;
+          }, 600);
+        }
+      } catch (err) {
+        console.error("Lỗi kiểm tra:", err);
+      }
+    }
+
+    (async function run() {
+      await createOrder();
+      await checkPaid();
+      timer = setInterval(checkPaid, 2000);
+    })();
+  </script>
+</body>
+</html>
